@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Porto Life — Demo iPhone</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,-apple-system,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-events:none;color:white}
+#brand{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:14px;padding:8px 12px;border:1px solid #ffffff44;border-radius:12px;background:#0b1720bb;backdrop-filter:blur(8px)}
+#brand b{letter-spacing:2px;font-size:13px}#brand small{display:block;color:#a8c6d8;font-size:10px;letter-spacing:1px}
+#mission{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:12px;max-width:48%;text-align:right;background:#0b1720bb;border:1px solid #ffffff33;border-radius:12px;padding:8px 10px;font-size:11px}
+#message{position:absolute;left:50%;top:24%;transform:translateX(-50%);background:#07131ddd;border:1px solid #7db6ce88;border-radius:12px;padding:9px 13px;font-size:12px;opacity:0;transition:opacity .25s;white-space:nowrap}
+#controls{position:absolute;inset:0}
+#stick{position:absolute;left:18px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:126px;height:126px;border-radius:50%;background:#c9e6f322;border:1px solid #ffffff66;pointer-events:auto;touch-action:none}
+#nub{position:absolute;left:39px;top:39px;width:48px;height:48px;border-radius:50%;background:#d9f3ff99;border:1px solid #fff}
+.btn{position:absolute;right:18px;width:68px;height:68px;border-radius:50%;border:1px solid #ffffff88;background:#123448bb;color:white;font-weight:700;font-size:11px;pointer-events:auto;touch-action:none}
+#action{bottom:calc(env(safe-area-inset-bottom) + 24px)}#mode{bottom:calc(env(safe-area-inset-bottom) + 102px);right:28px;width:84px;height:48px;border-radius:14px}
+#hint{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 8px);left:50%;transform:translateX(-50%);font-size:10px;color:#c5dbe6;text-shadow:0 1px 3px #000;white-space:nowrap}
+@media(min-width:800px){#stick{width:140px;height:140px}#hint{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="brand"><b>PORTO LIFE</b><small>OPEN WORLD • DEMO 0.1</small></div>
+ <div id="mission">MISSÃO: Explora a Ribeira<br><span id="status">A pé • Porto, Portugal</span></div>
+ <div id="message"></div>
+ <div id="controls">
+  <div id="stick"><div id="nub"></div></div>
+  <button class="btn" id="action">CORRER</button>
+  <button class="btn" id="mode">ENTRAR NO CARRO</button>
+  <div id="hint">Joystick para mover • botão para interagir • arrasta no ecrã para rodar a câmara</div>
+ </div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ab8c7);
+scene.fog = new THREE.Fog(0x9ab8c7, 85, 250);
+const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 500);
+const renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const hemi = new THREE.HemisphereLight(0xd8efff,0x645344,2.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe0b5,2.6);
+sun.position.set(-45,70,35); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;scene.add(sun);
+
+const mat=(color,rough=.85)=>new THREE.MeshStandardMaterial({color,roughness:rough});
+const asphalt=mat(0x30383b), stone=mat(0xb6a58c), cream=mat(0xd9c7a8), yellow=mat(0xd6a84d), blue=mat(0x6f9da8), tile=mat(0x315e78), roof=mat(0x754b3a), glass=new THREE.MeshStandardMaterial({color:0x315363,metalness:.35,roughness:.22});
+function box(name,x,y,z,sx,sy,sz,material,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);m.name=name;m.position.set(x,y,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m}
+
+// Ground and river
+box("land",0,-.55,0,180,1,180,mat(0x8c806d),false);
+const river=new THREE.Mesh(new THREE.PlaneGeometry(180,48),new THREE.MeshStandardMaterial({color:0x315d73,roughness:.32,metalness:.18}));
+river.rotation.x=-Math.PI/2;river.position.set(0,-.02,-43);scene.add(river);
+// quay
+box("cais",0,.05,-17,150,.25,7,stone);
+for(let x=-70;x<75;x+=8) box("cais bollard",x,.5,-20,.35,1,.35,mat(0x554b3d));
+// road and pavements
+box("street",0,.03,8,145,.16,17,asphalt);
+box("sidewalk",0,.16,18,145,.32,3.2,stone);
+box("sidewalk",0,.16,-1.7,145,.32,2.3,stone);
+for(let x=-70;x<70;x+=10) box("lane dash",x,.13,8,4,.025,.18,mat(0xe4d8b8),false);
+
+// Ribeira buildings: varied façades, windows, roof lines, tile panels
+const facadeMats=[cream,yellow,blue,mat(0xc77f55),mat(0xd5d0bd),mat(0x9aaf9f)];
+function building(x,z,w,h,depth,i){
+ const f=facadeMats[i%facadeMats.length];
+ box("Ribeira facade",x,h/2,z,w,h,depth,f);
+ box("roof",x,h+.18,z,w+.25,.38,depth+.25,roof);
+ // azulejo band
+ box("azulejo band",x,Math.min(h*.72, h-1),z-depth/2-.035,w*.96,.55,.07,tile,false);
+ const floors=Math.max(2,Math.floor(h/3));
+ const cols=Math.max(2,Math.floor(w/1.5));
+ for(let fy=0;fy<floors;fy++) for(let c=0;c<cols;c++){
+  const wx=x-w/2+(c+.5)*w/cols;
+  const wy=1.5+fy*(h-2)/floors;
+  box("window frame",wx,wy,z-depth/2-.07,.62,.95,.12,mat(0xeee4d0),false);
+  box("window glass",wx,wy,z-depth/2-.145,.46,.75,.035,glass,false);
+  box("balcony",wx,wy-.55,z-depth/2-.25,.9,.07,.45,mat(0x343b3c),false);
+ }
+}
+for(let x=-66;x<=66;x+=9){building(x,-5,7.8,12+(Math.sin(x)*2+2),8,Math.abs(Math.floor(x/9)));building(x,25,7.8,10+(Math.cos(x)*2+2),8,Math.abs(Math.floor(x/9)+2));}
+for(let z=-2;z<27;z+=9){building(-78,z,9,13,8,2);building(78,z,9,15,8,4);}
+
+// bridge silhouette across Douro
+const bridgeMat=mat(0x343c40,.55);
+const deck=box("Dom Luis bridge deck",0,15,-42,115,1.1,5,bridgeMat);
+for(const x of [-43,43]){
+ const tower=box("bridge tower",x,10,-42,3,20,3,bridgeMat);
+ box("tower cap",x,20.2,-42,5,.8,5,mat(0x596064));
+}
+for(let x=-55;x<=55;x+=5){
+ const cable=box("bridge railing",x,16.3,-42,.12,2,.12,mat(0x657176),false);
+}
+const arch = new THREE.Mesh(new THREE.TorusGeometry(43,.42,8,64,Math.PI),bridgeMat);
+arch.position.set(0,8,-42);arch.rotation.z=Math.PI;scene.add(arch);
+
+// street lamps and trees
+for(let x=-65;x<=65;x+=13){
+ const pole=box("lamp post",x,2.2,17,.14,4.4,.14,mat(0x252b2d));
+ box("lamp head",x,4.4,17,.7,.18,.35,mat(0xffe2a0));
+ const trunk=box("tree trunk",x+4,1.2,22,.35,2.4,.35,mat(0x63442e));
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(1.7,8,7),mat(0x466b4d));crown.position.set(x+4,3.4,22);crown.castShadow=true;scene.add(crown);
+}
+
+// Player and car
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,4,8),mat(0x263e50));body.position.y=.9;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10),mat(0xc89570));head.position.y=1.65;player.add(head);
+player.position.set(-8,0,8);
+const car=new THREE.Group();scene.add(car);
+const carPaint=new THREE.MeshStandardMaterial({color:0xb63b2e,metalness:.55,roughness:.28});
+const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.2),carPaint);chassis.position.y=.85;chassis.castShadow=true;car.add(chassis);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.65,.78,2.05),glass);cabin.position.set(0,1.55,-.15);car.add(cabin);
+for(const x of [-1,1]) for(const z of [-1.35,1.35]){
+ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,12),mat(0x17191a));wheel.rotation.z=Math.PI/2;wheel.position.set(x, .48,z);car.add(wheel);
+}
+car.position.set(5,0,8);
+
+// Waypoint mission marker
+const marker=new THREE.Mesh(new THREE.TorusGeometry(1.6,.12,8,32),mat(0xffd36b));
+marker.position.set(0,.35,-12);marker.rotation.x=Math.PI/2;scene.add(marker);
+const markerLight=new THREE.PointLight(0xffc45a,5,12);markerLight.position.set(0,2,-12);scene.add(markerLight);
+
+// input
+let joy={x:0,y:0}, sprint=false, driving=false, yaw=0, pitch=.2, lastTouch=null;
+const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');
+function setJoy(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=(e.clientX-cx)/55,dy=(cy-e.clientY)/55;let l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}joy={x:dx,y:dy};nub.style.transform=`translate(${dx*38}px,${-dy*38}px)`}
+stick.addEventListener('pointerdown',e=>{stick.setPointerCapture(e.pointerId);setJoy(e)});
+stick.addEventListener('pointermove',e=>{if(e.buttons)setJoy(e)});
+stick.addEventListener('pointerup',()=>{joy={x:0,y:0};nub.style.transform='translate(0,0)'});
+stick.addEventListener('pointercancel',()=>{joy={x:0,y:0};nub.style.transform='translate(0,0)'});
+const action=document.querySelector('#action');
+action.addEventListener('pointerdown',()=>{sprint=true;action.textContent=driving?'ACELERAR':'A CORRER'});
+action.addEventListener('pointerup',()=>{sprint=false;action.textContent=driving?'ACELERAR':'CORRER'});
+document.querySelector('#mode').addEventListener('click',()=>{
+ const d=player.position.distanceTo(car.position);
+ if(!driving&&d<5){driving=true;player.visible=false;document.querySelector('#mode').textContent='SAIR DO CARRO';document.querySelector('#status').textContent='A conduzir • Ribeira'}
+ else if(driving){driving=false;player.visible=true;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));document.querySelector('#mode').textContent='ENTRAR NO CARRO';document.querySelector('#status').textContent='A pé • Porto, Portugal'}
+ else toast('Aproxima-te do carro para entrar.');
+});
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.35&&e.clientY>innerHeight*.55)return;lastTouch={x:e.clientX,y:e.clientY}});
+renderer.domElement.addEventListener('pointermove',e=>{if(lastTouch&&e.buttons){yaw-=(e.clientX-lastTouch.x)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lastTouch.y)*.003,-.1,.75);lastTouch={x:e.clientX,y:e.clientY}}});
+renderer.domElement.addEventListener('pointerup',()=>lastTouch=null);
+
+let toastTimer;
+function toast(t){const el=document.querySelector('#message');el.textContent=t;el.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.opacity=0,2200)}
+let speed=0;
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ marker.rotation.z+=dt*.7;marker.position.y=.35+Math.sin(performance.now()*.002)*.18;
+ if(driving){
+  const throttle=joy.y*(sprint?1.5:1);
+  speed=THREE.MathUtils.damp(speed,throttle*15,2.2,dt);
+  car.rotation.y-=joy.x*dt*(.7+Math.abs(speed)*.045);
+  car.position.addScaledVector(new THREE.Vector3(Math.sin(car.rotation.y),0,Math.cos(car.rotation.y)),speed*dt);
+ }else{
+  const forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+  const right=new THREE.Vector3(forward.z,0,-forward.x);
+  const move=forward.multiplyScalar(joy.y).add(right.multiplyScalar(joy.x));
+  if(move.lengthSq()>0){move.normalize();player.position.addScaledVector(move,dt*(sprint?7:3.7));player.rotation.y=Math.atan2(move.x,move.z)}
+ }
+ const focus=driving?car.position:player.position;
+ const dist=driving?9:7;
+ const targetPos=new THREE.Vector3(focus.x-Math.sin(yaw)*dist,focus.y+3.1+pitch*3,focus.z-Math.cos(yaw)*dist);
+ camera.position.lerp(targetPos,1-Math.exp(-5*dt));
+ camera.lookAt(focus.x,focus.y+1.1,focus.z);
+ if(focus.distanceTo(marker.position)<3.2) toast('Ponto de interesse descoberto: Cais da Ribeira!');
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5))});
+toast('Bem-vindo ao Porto! Explora a Ribeira.');
+</script>
+</body></html>
